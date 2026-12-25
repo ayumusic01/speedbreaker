@@ -25,6 +25,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include <unistd.h>
 
@@ -37,13 +39,17 @@ using namespace install;
 #ifndef SB_PAL_DE
 #define SB_PAL_DE 0
 #endif
+#ifndef SB_ZH_CN
+#define SB_ZH_CN 0
+#endif
 
 static constexpr std::string_view kGermanXex = "23ece29d18724ea28971d52f936964d127148bd2359ff24795da7442b9069bf4";
+static constexpr std::string_view kChineseXex = "0cd7b9fa3957de085e298c91faa726116ad0079abaefead82c2f3337ee432e64";
 
 static void Manifests()
 {
     auto all = GameManifests();
-    CHECK(all.size() == (SB_PAL_DE ? 3u : 2u), "regions: %zu", all.size());
+    CHECK(all.size() == (2u + (SB_PAL_DE ? 1u : 0u) + (SB_ZH_CN ? 1u : 0u)), "regions: %zu", all.size());
     const Manifest& usa = GameManifest();
     CHECK(all[0] == &usa, "USA first (the default)");
     const Manifest* pal = ManifestForVersion("2e42eb3950fcc436");
@@ -58,7 +64,8 @@ static void Manifests()
     CHECK(pal->Xex().sha256 == "aad15fc218d034de3131f746e0b763dd8049a40dd676efc87667fcaf4fc72694", "PAL default.xex");
     CHECK(ManifestForXexHash(usa.Xex().sha256) == &usa && ManifestForXexHash(pal->Xex().sha256) == pal, "by hash");
     CHECK(ManifestForXexHash("00") == nullptr, "an unknown hash: none");
-    CHECK(ManifestForXexSize(3936256) == &usa && ManifestForXexSize(3940352) == pal, "by size");
+    CHECK(ManifestForXexSize(3936256) == &usa, "by size (USA)");
+    CHECK(ManifestForXexSize(3940352) == (SB_ZH_CN ? nullptr : pal), "by size (PAL Spanish / Chinese collision)");
     CHECK(ManifestForXexSize(16) == nullptr, "an unknown size: none");
     CHECK(usa.files.size() == 49 && pal->files.size() == 49, "49 files each");
     CHECK(pal->totalBytes == 7006136115ull && usa.totalBytes == 7123373273ull, "sizes");
@@ -101,6 +108,32 @@ static void Manifests()
 #else
     CHECK(!de && !ManifestForXexSize(3944448), "without its code: no German manifest");
     CHECK(without.regionName == "Europe (PAL, German)" && without.discName == "German (PAL)" && without.codeFolder == "ppc-pal-de",
+        "refused, naming the disc and its code");
+#endif
+
+    // The Chinese (NTSC) disc: same default.xex size as PAL Spanish, so only
+    // the hash (or an install marker) tells them apart.
+    const Manifest* cn = ManifestForXexHash(kChineseXex);
+    const ReleaseWithoutCodeInfo cnWithout = ReleaseWithoutCode(kChineseXex);
+#if SB_ZH_CN
+    CHECK(cn && cn == all.back() && cn->region == "zh-cn" && cn->regionName == "Chinese (NTSC)", "the Chinese manifest, last");
+    CHECK(cnWithout.regionName.empty(), "with its code: not refused");
+    if (cn)
+    {
+        CHECK(cn->titleId == usa.titleId && cn->Xex().size == pal->Xex().size && cn->files.size() == 45,
+            "its title, PAL Spanish's size and 45 files");
+        CHECK(ManifestForVersion(cn->version) == cn, "by version");
+        size_t english = 0, pal = 0;
+        for (const ManifestFile& f : cn->files)
+        {
+            english += f.path.ends_with("_english_ntsc.wmv");
+            pal += f.path.ends_with("_pal.wmv");
+        }
+        CHECK(english == 33 && pal == 0, "Chinese disc movies: %zu English NTSC, %zu PAL", english, pal);
+    }
+#else
+    CHECK(!cn, "without its code: no Chinese manifest");
+    CHECK(cnWithout.regionName == "Chinese (NTSC)" && cnWithout.discName == "Chinese (NTSC)" && cnWithout.codeFolder == "ppc-zh-cn",
         "refused, naming the disc and its code");
 #endif
 }
@@ -159,13 +192,15 @@ static void Installs(const fs::path& root, const char* argv0)
     Write(user / kInstallMarker, "manifest_version = \"0123456789abcdef\"\n");
     CHECK(!FindGameInstall(), "an older marker: not current");
 
-    // Set up by hand (NFSMW_GAME_DIR): no marker, the region by size.
+    // Set up by hand (NFSMW_GAME_DIR): no marker, the region by size (only
+    // USA's is unique when the Chinese build shares PAL Spanish's size).
+    const Manifest* bySize = SB_ZH_CN ? &usa : pal;
     fs::path byHand = root / "by-hand";
-    StandIn(byHand, pal->Xex().size, nullptr);
+    StandIn(byHand, bySize->Xex().size, nullptr);
     setenv("NFSMW_GAME_DIR", byHand.c_str(), 1);
     found = FindGameInstall();
-    CHECK(found && found->manifest == pal && !found->marker && found->origin == InstallOrigin::Environment,
-        "NFSMW_GAME_DIR, PAL by size");
+    CHECK(found && found->manifest == bySize && !found->marker && found->origin == InstallOrigin::Environment,
+        "NFSMW_GAME_DIR, %s by size", std::string(bySize->region).c_str());
     fs::resize_file(byHand / "default.xex", 1234);
     CHECK(!FindGameInstall(), "another size: neither region (ignored, logged)");
     unsetenv("NFSMW_GAME_DIR");
@@ -183,28 +218,31 @@ static void Installs(const fs::path& root, const char* argv0)
     CHECK(!FindGameInstall(test), "a test manifest finds no real region's install");
 }
 
-// The German disc's installs (a build with its code).
-static void GermanInstalls(const fs::path& root)
+// The German and Chinese discs' installs (a build with their code).
+static void OtherRegionInstalls(const fs::path& root)
 {
-#if SB_PAL_DE
     const Manifest& usa = GameManifest();
-    const Manifest* de = ManifestForXexHash(kGermanXex);
-    if (!de)
-        return;
-    RecordInstallPath(DefaultInstallPath());  // the earlier recorded install: gone
-    fs::path user = DefaultInstallPath();
-    StandIn(user, de->Xex().size, std::string(de->version).c_str());
-    std::optional<GameInstall> found = FindGameInstall();
-    CHECK(found && found->manifest == de && found->marker, "a German install: found, German");
-    CHECK(InstalledRegion(user) == de, "InstalledRegion: German");
-    CHECK(RegionFolder("/h/game", *de) == fs::path("/h/game PAL-DE"), "RegionFolder German: %s", RegionFolder("/h/game", *de).c_str());
-    fs::path dir = root / "keep-de", game = dir / "game";
-    StandIn(game, usa.Xex().size, "535fd83157066102");
-    RegionKeep k = KeepOtherRegion(game, *de);
-    CHECK(k.kept == &usa && k.gameDir == dir / "game PAL-DE", "German beside USA: %s", k.gameDir.c_str());
-#else
+    for (const auto& [hash, expectedRegion, suffix] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        { kGermanXex, "pal-de", " PAL-DE" }, { kChineseXex, "zh-cn", " ZH-CN" } })
+    {
+        const Manifest* region = ManifestForXexHash(hash);
+        if (!region)
+            continue;
+        RecordInstallPath(DefaultInstallPath());  // the earlier recorded install: gone
+        fs::path user = DefaultInstallPath();
+        StandIn(user, region->Xex().size, std::string(region->version).c_str());
+        std::optional<GameInstall> found = FindGameInstall();
+        CHECK(found && found->manifest == region && found->marker, "a %.*s install: found", int(expectedRegion.size()), expectedRegion.data());
+        CHECK(InstalledRegion(user) == region, "InstalledRegion: %.*s", int(expectedRegion.size()), expectedRegion.data());
+        CHECK(RegionFolder("/h/game", *region) == fs::path("/h/game" + std::string(suffix)), "RegionFolder %.*s: %s",
+            int(expectedRegion.size()), expectedRegion.data(), RegionFolder("/h/game", *region).c_str());
+        fs::path dir = root / ("keep-" + std::string(expectedRegion)), game = dir / "game";
+        StandIn(game, usa.Xex().size, "535fd83157066102");
+        RegionKeep k = KeepOtherRegion(game, *region);
+        CHECK(k.kept == &usa && k.gameDir == dir / ("game" + std::string(suffix)), "%.*s beside USA: %s",
+            int(expectedRegion.size()), expectedRegion.data(), k.gameDir.c_str());
+    }
     (void)root;
-#endif
 }
 
 // The PAL-safety rule (install/placement.h's KeepOtherRegion): a disc of one
@@ -315,12 +353,17 @@ static void ImageStandIn(const fs::path& file, const std::string& xex, uint64_t 
 // image's ISO 9660 mark.
 static void NotTheDisc(const fs::path& root)
 {
+    std::vector<std::string_view> names = { "USA", "European (PAL, Spanish)" };
+    if (SB_PAL_DE)
+        names.push_back("European (PAL, German)");
+    if (SB_ZH_CN)
+        names.push_back("Chinese (NTSC)");
+    std::string want = "SpeedBreaker needs a copy of the Xbox 360 disc of Need for Speed: Most Wanted, ";
+    for (size_t i = 0; i < names.size(); i++)
+        want += (i == 0 ? "the " : i + 1 == names.size() ? " or the " : ", the ") + std::string(names[i]);
+    want += " one.";
     const std::string needed = NeededDisc();
-    CHECK(needed == (SB_PAL_DE ? "SpeedBreaker needs a copy of the Xbox 360 disc of Need for Speed: Most Wanted, the USA, the European "
-                                 "(PAL, Spanish) or the European (PAL, German) one."
-                               : "SpeedBreaker needs a copy of the Xbox 360 disc of Need for Speed: Most Wanted, the USA or the European "
-                                 "(PAL, Spanish) one."),
-        "what it needs: %s", needed.c_str());
+    CHECK(needed == want, "what it needs: %s", needed.c_str());
 
     const fs::path dir = root / "not-the-disc";
     const fs::path zeros = dir / "Need for Speed - Most Wanted (fake).iso";
@@ -412,7 +455,7 @@ int main(int argc, char** argv)
     fs::path root = fs::absolute(tmpl);
     Installs(root, argv[0]);
     KeepRegions(root);
-    GermanInstalls(root);
+    OtherRegionInstalls(root);
     NotTheDisc(root);
     chdir(base.c_str());
     std::error_code ec;

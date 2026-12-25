@@ -1,15 +1,23 @@
 // SpeedBreaker runtime. GPL-3.0-or-later (see COPYING). See manifest.h.
 #include "manifest.h"
 
-#include <cassert>
-#include <iterator>
+#include "sha256.h"
 
-// The German disc's list is always checked (static_asserts below), but it is a
-// game manifest only in a build that links the German code (SB_PAL_DE,
-// runtime/CMakeLists.txt): without it, that disc is refused up front
-// (ReleaseWithoutCode) rather than installed and then not run.
+#include <cassert>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <vector>
+
+// The German and Chinese discs' lists are always checked (static_asserts
+// below), but they are game manifests only in a build that links their code
+// (SB_PAL_DE, SB_ZH_CN, runtime/CMakeLists.txt): without it, that disc is
+// refused up front (ReleaseWithoutCode) rather than installed and then not run.
 #ifndef SB_PAL_DE
 #define SB_PAL_DE 0
+#endif
+#ifndef SB_ZH_CN
+#define SB_ZH_CN 0
 #endif
 
 namespace install
@@ -37,6 +45,12 @@ namespace install
 #include "manifest_pal_de.inc"
             };
         }
+        namespace zh_cn
+        {
+            constexpr ManifestFile s_files[] = {
+#include "manifest_zh_cn.inc"
+            };
+        }
 #undef MANIFEST_INFO
 #undef MANIFEST_FILE
 
@@ -57,6 +71,10 @@ namespace install
         namespace pal_de
         {
 #include "manifest_pal_de.inc"
+        }
+        namespace zh_cn
+        {
+#include "manifest_zh_cn.inc"
         }
 #undef MANIFEST_INFO
 #undef MANIFEST_FILE
@@ -86,31 +104,46 @@ namespace install
         static_assert(std::size(pal_es::s_files) == pal_es::s_count, "manifest_pal_es.inc: file count does not match MANIFEST_INFO");
         static_assert(SumSizes(pal_es::s_files) == pal_es::s_bytes, "manifest_pal_es.inc: sizes do not add up to MANIFEST_INFO's total");
         static_assert(XexOf(pal_es::s_files), "manifest_pal_es.inc: no default.xex entry");
-        // The regions are told apart by default.xex (hash, or size where no
-        // hashing is done) and by the version an install's marker records.
+        // The regions are told apart by default.xex's SHA-256 and by the
+        // version an install's marker records. default.xex sizes are NOT
+        // unique: the Chinese NTSC and PAL Spanish executables are both
+        // 3,940,352 bytes, so size alone is only a fast path when it matches
+        // one region (ManifestForXexFile hashes the ambiguous cases).
         static_assert(XexOf(usa::s_files)->sha256 != XexOf(pal_es::s_files)->sha256, "two regions with one default.xex");
-        static_assert(XexOf(usa::s_files)->size != XexOf(pal_es::s_files)->size, "two regions' default.xex of one size");
         static_assert(usa::s_version != pal_es::s_version, "two regions with one manifest version");
         static_assert(std::size(pal_de::s_files) == pal_de::s_count, "manifest_pal_de.inc: file count does not match MANIFEST_INFO");
         static_assert(SumSizes(pal_de::s_files) == pal_de::s_bytes, "manifest_pal_de.inc: sizes do not add up to MANIFEST_INFO's total");
         static_assert(XexOf(pal_de::s_files), "manifest_pal_de.inc: no default.xex entry");
         static_assert(XexOf(pal_de::s_files)->sha256 != XexOf(usa::s_files)->sha256
             && XexOf(pal_de::s_files)->sha256 != XexOf(pal_es::s_files)->sha256, "two regions with one default.xex");
-        static_assert(XexOf(pal_de::s_files)->size != XexOf(usa::s_files)->size
-            && XexOf(pal_de::s_files)->size != XexOf(pal_es::s_files)->size, "two regions' default.xex of one size");
         static_assert(pal_de::s_version != usa::s_version && pal_de::s_version != pal_es::s_version,
             "two regions with one manifest version");
+        static_assert(std::size(zh_cn::s_files) == zh_cn::s_count, "manifest_zh_cn.inc: file count does not match MANIFEST_INFO");
+        static_assert(SumSizes(zh_cn::s_files) == zh_cn::s_bytes, "manifest_zh_cn.inc: sizes do not add up to MANIFEST_INFO's total");
+        static_assert(XexOf(zh_cn::s_files), "manifest_zh_cn.inc: no default.xex entry");
+        static_assert(XexOf(zh_cn::s_files)->sha256 != XexOf(usa::s_files)->sha256
+            && XexOf(zh_cn::s_files)->sha256 != XexOf(pal_es::s_files)->sha256
+            && XexOf(zh_cn::s_files)->sha256 != XexOf(pal_de::s_files)->sha256, "two regions with one default.xex");
+        static_assert(zh_cn::s_version != usa::s_version && zh_cn::s_version != pal_es::s_version
+            && zh_cn::s_version != pal_de::s_version, "two regions with one manifest version");
 
         constexpr Manifest s_usa{ usa::s_version, usa::s_titleId, usa::s_files, usa::s_bytes, "usa", "USA" };
         constexpr Manifest s_palEs{ pal_es::s_version, pal_es::s_titleId, pal_es::s_files, pal_es::s_bytes, "pal-es",
             "Europe (PAL, Spanish)" };
-#if SB_PAL_DE
         constexpr Manifest s_palDe{ pal_de::s_version, pal_de::s_titleId, pal_de::s_files, pal_de::s_bytes, "pal-de",
             "Europe (PAL, German)" };
-        constexpr const Manifest* s_manifests[] = { &s_usa, &s_palEs, &s_palDe };
-#else
-        constexpr const Manifest* s_manifests[] = { &s_usa, &s_palEs };
+        constexpr Manifest s_zhCn{ zh_cn::s_version, zh_cn::s_titleId, zh_cn::s_files, zh_cn::s_bytes, "zh-cn",
+            "Chinese (NTSC)" };
+        constexpr const Manifest* s_manifests[] = {
+            &s_usa,
+            &s_palEs,
+#if SB_PAL_DE
+            &s_palDe,
 #endif
+#if SB_ZH_CN
+            &s_zhCn,
+#endif
+        };
 
         char Lower(char c)
         {
@@ -184,10 +217,15 @@ namespace install
 
     const Manifest* ManifestForXexSize(uint64_t size)
     {
+        const Manifest* found = nullptr;
         for (const Manifest* m : s_manifests)
             if (m->Xex().size == size)
-                return m;
-        return nullptr;
+            {
+                if (found)
+                    return nullptr;  // ambiguous: PAL Spanish and Chinese NTSC
+                found = m;
+            }
+        return found;
     }
 
     const Manifest* ManifestForVersion(std::string_view version)
@@ -198,11 +236,39 @@ namespace install
         return nullptr;
     }
 
+    const Manifest* ManifestForXexFile(const std::filesystem::path& xex)
+    {
+        std::error_code ec;
+        const uint64_t size = std::filesystem::file_size(xex, ec);
+        if (ec)
+            return nullptr;
+        if (const Manifest* bySize = ManifestForXexSize(size))
+            return bySize;
+        // Only hash a size that at least one region has (the other case: two
+        // regions share it, PAL Spanish and Chinese NTSC at 3,940,352 bytes).
+        bool knownSize = false;
+        for (const Manifest* m : s_manifests)
+            knownSize |= m->Xex().size == size;
+        if (!knownSize)
+            return nullptr;
+        std::ifstream f(xex, std::ios::binary);
+        if (!f)
+            return nullptr;
+        std::vector<char> bytes(size);
+        if (!f.read(bytes.data(), std::streamsize(size)))
+            return nullptr;
+        return ManifestForXexHash(ToHex(Sha256Of(bytes.data(), bytes.size())));
+    }
+
     ReleaseWithoutCodeInfo ReleaseWithoutCode(std::string_view sha256)
     {
 #if !SB_PAL_DE
         if (sha256 == XexOf(pal_de::s_files)->sha256)
             return { "Europe (PAL, German)", "German (PAL)", "ppc-pal-de" };
+#endif
+#if !SB_ZH_CN
+        if (sha256 == XexOf(zh_cn::s_files)->sha256)
+            return { "Chinese (NTSC)", "Chinese (NTSC)", "ppc-zh-cn" };
 #endif
         (void)sha256;
         return {};

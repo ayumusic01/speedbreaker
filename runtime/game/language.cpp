@@ -160,7 +160,7 @@ SB_HOOK(sub_822BCBC8)
         const int32_t chosen = Chosen();
         if (const Language* l = Find(chosen))
             fprintf(stderr, "%s\n", LogLine(*l, *FilesOf(chosen)).c_str());
-        if (const int32_t r3 = BootLanguageFor(kBootCall, ctx.r3.s32, chosen, region::IsPal()); r3 != ctx.r3.s32)
+        if (const int32_t r3 = BootLanguageFor(kBootCall, ctx.r3.s32, chosen, region::IsNonUsa()); r3 != ctx.r3.s32)
             ctx.r3.s64 = r3;
     }
     s_text.store(ctx.r3.s32, std::memory_order_relaxed);

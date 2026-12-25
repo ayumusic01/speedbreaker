@@ -27,6 +27,13 @@ namespace pal_de
     extern const uint64_t kImageBase, kImageSize, kCodeBase, kCodeSize;
 }
 #endif
+#if SB_ZH_CN
+namespace zh_cn
+{
+    extern PPCFuncMapping PPCFuncMappings[];
+    extern const uint64_t kImageBase, kImageSize, kCodeBase, kCodeSize;
+}
+#endif
 
 namespace region
 {
@@ -51,6 +58,17 @@ namespace region
         constexpr AddressPair s_palDe[] = { { 0, 0 } };  // unused: no German code in this build
         constexpr size_t kPalDeCount = 0;
 #endif
+#if SB_ZH_CN
+        constexpr AddressPair s_zhCn[] = {
+#define SB_ZH_CN_ADDRESS(usa, zh) { usa, zh },
+#include "zh_cn_addresses.inc"
+#undef SB_ZH_CN_ADDRESS
+        };
+        constexpr size_t kZhCnCount = std::size(s_zhCn);
+#else
+        constexpr AddressPair s_zhCn[] = { { 0, 0 } };  // unused: no Chinese code in this build
+        constexpr size_t kZhCnCount = 0;
+#endif
 
         template <size_t N>
         constexpr bool Sorted(const AddressPair (&table)[N])
@@ -62,6 +80,7 @@ namespace region
         }
         static_assert(Sorted(s_palEs), "pal_es_addresses.inc: not sorted by USA address, or a duplicate");
         static_assert(Sorted(s_palDe), "pal_de_addresses.inc: not sorted by USA address, or a duplicate");
+        static_assert(Sorted(s_zhCn), "zh_cn_addresses.inc: not sorted by USA address, or a duplicate");
 
         // A PAL release's code, as scripts/region_ppc.py namespaced it.
         struct Code
@@ -83,6 +102,13 @@ namespace region
             if (release == Release::PalDe)
             {
                 code = { pal_de::PPCFuncMappings, pal_de::kImageBase, pal_de::kImageSize, pal_de::kCodeBase, pal_de::kCodeSize };
+                return true;
+            }
+#endif
+#if SB_ZH_CN
+            if (release == Release::ZhCn)
+            {
+                code = { zh_cn::PPCFuncMappings, zh_cn::kImageBase, zh_cn::kImageSize, zh_cn::kCodeBase, zh_cn::kCodeSize };
                 return true;
             }
 #endif
@@ -112,6 +138,8 @@ namespace region
     {
         uint32_t PalAddr(uint32_t usa)
         {
+            if (g_release == Release::ZhCn)
+                return Lookup(s_zhCn, kZhCnCount, usa, "Chinese (NTSC)");
             if (g_release == Release::PalDe)
                 return Lookup(s_palDe, kPalDeCount, usa, "PAL (German)");
             return Lookup(s_palEs, std::size(s_palEs), usa, "PAL (Spanish)");
@@ -130,6 +158,7 @@ namespace region
         {
         case Release::PalEs: return "pal-es";
         case Release::PalDe: return "pal-de";
+        case Release::ZhCn: return "zh-cn";
         default: return "usa";
         }
     }
@@ -140,6 +169,7 @@ namespace region
         {
         case Release::PalEs: return "Europe (PAL, Spanish)";
         case Release::PalDe: return "Europe (PAL, German)";
+        case Release::ZhCn: return "Chinese (NTSC)";
         default: return "USA";
         }
     }
@@ -152,6 +182,8 @@ namespace region
             release = Release::PalEs;
         else if (id == "pal-de")
             release = Release::PalDe;
+        else if (id == "zh-cn")
+            release = Release::ZhCn;
         else
             return false;
         return true;
@@ -213,5 +245,11 @@ namespace region
     {
         count = kPalDeCount;
         return s_palDe;
+    }
+
+    const AddressPair* ZhCnTable(size_t& count)
+    {
+        count = kZhCnCount;
+        return s_zhCn;
     }
 }

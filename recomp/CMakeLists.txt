@@ -110,3 +110,39 @@ else()
     set(SB_HAVE_PAL_DE OFF CACHE INTERNAL "ppc-pal-de is linked")
     message(STATUS "PAL (German) release: not linked (no ppc-pal-de/, or SB_PAL_DE=OFF)")
 endif()
+
+# The Chinese (NTSC) release's code, the same way (../ppc-zh-cn: XenonRecomp
+# with config/zh-cn/nfsmw.toml on that disc's default.xex, then
+# scripts/region_ppc.py ppc-zh-cn zh_cn). Its address table and names
+# (runtime/region/zh_cn_addresses.inc, zh_cn_names.h) must be there too.
+# SB_ZH_CN: AUTO (when ppc-zh-cn/ is there), ON (required) or OFF.
+set(SB_ZH_CN AUTO CACHE STRING "Link the Chinese (NTSC) release's recompiled code: AUTO, ON or OFF")
+file(GLOB PPC_ZH_CN_SOURCES ${ROOT}/ppc-zh-cn/*.cpp)
+if(SB_ZH_CN STREQUAL "ON" AND NOT PPC_ZH_CN_SOURCES)
+    message(FATAL_ERROR "SB_ZH_CN=ON, but ppc-zh-cn/ has no generated sources")
+endif()
+if(PPC_ZH_CN_SOURCES AND NOT SB_ZH_CN STREQUAL "OFF")
+    file(READ ${ROOT}/ppc-zh-cn/ppc_recomp_shared.h _sb_zh_head LIMIT 64)
+    if(NOT _sb_zh_head MATCHES "^// Namespaced by scripts/region_ppc.py: zh_cn")
+        message(FATAL_ERROR "ppc-zh-cn/ isn't namespaced: run python3 scripts/region_ppc.py ppc-zh-cn zh_cn")
+    endif()
+    foreach(_sb_generated zh_cn_addresses.inc zh_cn_names.h)
+        if(NOT EXISTS ${ROOT}/runtime/region/${_sb_generated})
+            message(FATAL_ERROR "ppc-zh-cn/ is there, but runtime/region/${_sb_generated} isn't: run "
+                "python3 -I survey/region_map.py table --region zh-cn <usa dir> <zh dir> <funcmap.tsv>")
+        endif()
+    endforeach()
+    add_library(NfsmwRecompZhCnLib STATIC ${PPC_ZH_CN_SOURCES})
+    target_compile_features(NfsmwRecompZhCnLib PUBLIC cxx_std_20)
+    target_include_directories(NfsmwRecompZhCnLib PRIVATE
+        ${ROOT}/ppc-zh-cn
+        ${ROOT}/tools/XenonRecomp/XenonUtils
+        ${ROOT}/tools/XenonRecomp/thirdparty/simde)
+    get_target_property(_sb_ppc_options NfsmwRecompLib COMPILE_OPTIONS)
+    target_compile_options(NfsmwRecompZhCnLib PRIVATE ${_sb_ppc_options})
+    set(SB_HAVE_ZH_CN ON CACHE INTERNAL "ppc-zh-cn is linked")
+    message(STATUS "Chinese (NTSC) release: linked (ppc-zh-cn/)")
+else()
+    set(SB_HAVE_ZH_CN OFF CACHE INTERNAL "ppc-zh-cn is linked")
+    message(STATUS "Chinese (NTSC) release: not linked (no ppc-zh-cn/, or SB_ZH_CN=OFF)")
+endif()

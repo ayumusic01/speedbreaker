@@ -105,7 +105,7 @@ namespace
 
     void TestTable()
     {
-        CHECK(std::size(kLanguages) == 10, "ten languages, %zu", std::size(kLanguages));
+        CHECK(std::size(kLanguages) == 11, "the ten USA languages plus Chinese, %zu", std::size(kLanguages));
         CHECK(kLanguages[0].id == kEnglish && std::string_view(kLanguages[0].token) == "english", "English first (the fallback's)");
         std::set<int32_t> ids;
         for (const GameEntry& g : kGameTable)
@@ -127,8 +127,12 @@ namespace
             CHECK(speech == l->speech, "%d: speech code %s", g.index, l->speech);
             ids.insert(l->id);
         }
-        CHECK(ids == std::set<int32_t>({ 0, 1, 2, 3, 4, 5, 6, 7, 12, 13 }), "the ten values 0-7, 12, 13");
-        for (int32_t id : { -1, 8, 9, 10, 11, 14, 100 })
+        CHECK(ids == std::set<int32_t>({ 0, 1, 2, 3, 4, 5, 6, 7, 12, 13 }), "the ten USA values 0-7, 12, 13");
+        // The Chinese (NTSC) disc's language table has one more record, id 9.
+        CHECK(Find(kChinese) && std::string_view(Find(kChinese)->token) == "chinese"
+            && std::string_view(Find(kChinese)->name) == "Chinese" && std::string_view(Find(kChinese)->disc) == "CHINESE"
+            && std::string_view(Find(kChinese)->speech) == "en", "Chinese: id 9, English speech");
+        for (int32_t id : { -1, 8, 10, 11, 14, 100 })
             CHECK(Find(id) == nullptr, "%d is not a language", id);
     }
 
@@ -418,8 +422,8 @@ namespace
     // and speech. And each disc's default language (main.cpp).
     void TestGermanDisc()
     {
-        CHECK(DiscLanguage("pal-de") == kGerman && DiscLanguage("pal-es") == kSpanish && DiscLanguage("usa") == -1
-            && DiscLanguage("") == -1, "DiscLanguage");
+        CHECK(DiscLanguage("pal-de") == kGerman && DiscLanguage("pal-es") == kSpanish && DiscLanguage("zh-cn") == kChinese
+            && DiscLanguage("usa") == -1 && DiscLanguage("") == -1, "DiscLanguage");
         CHECK(Find(kGerman) && std::string_view(Find(kGerman)->speech) == "ge", "German has its own speech bank");
         std::vector<uint8_t> index;
         PutHash(index, ArchiveHash("SOUND\\SPEECH\\COPSPEECH_GE.BIG"));
@@ -446,6 +450,26 @@ namespace
             for (const Language& l : kLanguages)
                 CHECK(BootLanguageFor(lr, kGerman, l.id, true) == (lr == kBootCall ? l.id : kGerman), "German boot %s lr %08X", l.token, lr);
     }
+
+    // The Chinese (NTSC) disc: Chinese text (id 9), English _ntsc movies and
+    // English speech, so its files behave like the USA disc's for movies and
+    // speech while its boot passes 9 and needs the chosen language applied.
+    void TestChineseDisc()
+    {
+        std::vector<uint8_t> index;
+        PutHash(index, ArchiveHash("SOUND\\SPEECH\\COPSPEECH_EN.BIG"));
+        for (const Language& l : kLanguages)
+            PutHash(index, ArchiveHash(std::string("LANGUAGES\\") + l.disc + ".BIN"));
+        const std::vector<std::string> movies = UsaMovies();
+        Files cn = Scan(L(kChinese), movies, index, false);
+        CHECK(cn.text && !cn.pal && !cn.ownMovies && cn.englishMovies && cn.speech && !cn.speechToEnglish,
+            "Chinese on the Chinese disc: text yes, English NTSC movies and speech");
+        CHECK(Note(L(kChinese), cn) == "Menus and race text in Chinese. Movies and speech in English.", "%s", Note(L(kChinese), cn).c_str());
+        CHECK(MovieSuffix(kMovieNameCall, kNtscSuffix, cn.pal) == kNtscSuffix, "Chinese keeps _ntsc");
+        for (uint32_t lr : kCallers)
+            for (const Language& l : kLanguages)
+                CHECK(BootLanguageFor(lr, kChinese, l.id, true) == (lr == kBootCall ? l.id : kChinese), "Chinese boot %s lr %08X", l.token, lr);
+    }
 }
 
 int main()
@@ -458,6 +482,7 @@ int main()
     TestFiles();
     TestPalDisc();
     TestGermanDisc();
+    TestChineseDisc();
 
 #ifdef _WIN32
     // Windows has no mkdtemp (settings_keys_test's way): a folder named

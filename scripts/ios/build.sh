@@ -72,6 +72,9 @@ fi
 if [ -f "$BUILD/recomp/libNfsmwRecompPalDeLib.a" ]; then
     LIBS+=("$BUILD/recomp/libNfsmwRecompPalDeLib.a")
 fi
+if [ -f "$BUILD/recomp/libNfsmwRecompZhCnLib.a" ]; then
+    LIBS+=("$BUILD/recomp/libNfsmwRecompZhCnLib.a")
+fi
 LIBS+=(
     "$BUILD/runtime/libXenonUtilsLite.a" "$BUILD/runtime/libo1heap.a"
     "$BUILD/runtime/libimgui.a"

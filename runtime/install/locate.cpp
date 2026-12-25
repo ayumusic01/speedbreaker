@@ -79,10 +79,17 @@ namespace install
             uint64_t size = fs::file_size(xex, ec);
             if (ec)
                 return std::nullopt;
-            const Manifest& manifest = Pick(requested, ManifestForXexSize(size));
+            // A marker names the region even when two regions share a
+            // default.xex size (PAL Spanish and Chinese NTSC), so use it
+            // first; otherwise size is unique for most regions, and
+            // ManifestForXexFile hashes only the ambiguous size.
+            const std::optional<std::string> marker = ReadInstallMarker(dir);
+            const Manifest* byMarker = marker ? ManifestForVersion(*marker) : nullptr;
+            const Manifest* region = byMarker && byMarker->Xex().size == size ? byMarker : ManifestForXexFile(xex);
+            const Manifest& manifest = Pick(requested, region);
             if (size != manifest.Xex().size)
                 return std::nullopt;
-            if (requireMarker && ReadInstallMarker(dir) != std::optional<std::string>(manifest.version))
+            if (requireMarker && marker != std::optional<std::string>(manifest.version))
                 return std::nullopt;
             if (used)
                 *used = &manifest;

@@ -30,7 +30,11 @@
 // (Files::movieRedirect, speechRedirect). The European (PAL, German) disc's
 // executable is taken the same way, with German (2) as the disc's own
 // language (DiscLanguage): its boot passes 2, and its disc holds German
-// movies and speech (copspeech_ge). None of this applies to the USA disc, which always has English's.
+// movies and speech (copspeech_ge). The Chinese (NTSC) disc's boot passes 9
+// (Chinese), its movies are English "_ntsc" and its speech bank is English's:
+// like the PAL discs it boots in its own language (BootLanguageFor), but its
+// movies and speech stay English and use "_ntsc" (IsPal is false for it).
+// None of this applies to the USA disc, which always has English's.
 // Files says what the installed files have for a language (the text pack
 // and the speech bank in NFS/ZDIR.BIN, its movies in Movies/), and Note /
 // LogLine say it in words. Measured with the USA disc's files in Spanish and
@@ -75,19 +79,21 @@ namespace game::language
         { 5, "dutch", "Dutch", "DUTCH", "en" },
         { 6, "swedish", "Swedish", "SWEDISH", "en" },
         { 7, "danish", "Danish", "DANISH", "en" },
+        { 9, "chinese", "Chinese", "CHINESE", "en" },
         { 12, "polish", "Polish", "POLISH", "en" },
         { 13, "finnish", "Finnish", "FINNISH", "en" },
     };
     constexpr int32_t kEnglish = 0;
     constexpr int32_t kGerman = 2;   // the European (PAL, German) disc's own
     constexpr int32_t kSpanish = 4;  // the European (PAL, Spanish) disc's own: its boot passes 4
+    constexpr int32_t kChinese = 9;  // the Chinese (NTSC) disc's own: its boot passes 9
 
     // The language a release's disc is made for, by its manifest region id
     // (install/manifest.h): the Language row's default for that disc
     // (main.cpp). -1 for the USA disc, whose default stays English.
     constexpr int32_t DiscLanguage(std::string_view region)
     {
-        return region == "pal-es" ? kSpanish : region == "pal-de" ? kGerman : -1;
+        return region == "pal-es" ? kSpanish : region == "pal-de" ? kGerman : region == "zh-cn" ? kChinese : -1;
     }
 
     constexpr const Language* Find(int32_t id)
@@ -121,11 +127,12 @@ namespace game::language
         return lr == kBootCall && chosen != kEnglish ? chosen : r3;
     }
 
-    // The same for the running release: a PAL executable boots in its disc's
-    // language, so there the chosen language applies whichever it is.
-    constexpr int32_t BootLanguageFor(uint32_t lr, int32_t r3, int32_t chosen, bool palBuild)
+    // The same for the running release: a non-USA executable (PAL or Chinese)
+    // boots in its disc's own language, so there the chosen language applies
+    // whichever it is. `otherRegion` is region::IsNonUsa().
+    constexpr int32_t BootLanguageFor(uint32_t lr, int32_t r3, int32_t chosen, bool otherRegion)
     {
-        return palBuild ? (lr == kBootCall ? chosen : r3) : BootLanguage(lr, r3, chosen);
+        return otherRegion ? (lr == kBootCall ? chosen : r3) : BootLanguage(lr, r3, chosen);
     }
 
     // The speech record with a redirect to another language's bank (its

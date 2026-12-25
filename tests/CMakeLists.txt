@@ -421,11 +421,23 @@ if(NOT WIN32)
     target_compile_options(region_manifest_test_pal_de PRIVATE -O2 -UNDEBUG)
     target_compile_definitions(region_manifest_test_pal_de PRIVATE SB_PAL_DE=1)
     add_test(NAME region_manifest_test_pal_de COMMAND region_manifest_test_pal_de ${CMAKE_BINARY_DIR}/region_manifest_pal_de_scratch)
+    # The same with the Chinese (NTSC) code linked (SB_ZH_CN): its default.xex
+    # shares a size with PAL Spanish, so size ambiguity is resolved by hash.
+    add_executable(region_manifest_test_zh_cn ${CMAKE_CURRENT_SOURCE_DIR}/region_manifest_test.cpp
+        ${RT}/install/placement.cpp ${RT}/install/installer.cpp ${RT}/install/locate.cpp
+        ${RT}/install/manifest.cpp ${RT}/install/result.cpp ${RT}/install/disc_source.cpp ${RT}/install/sha256.cpp
+        ${RT}/user/portable.cpp ${RT}/platform/posix/file_io.cpp)
+    target_include_directories(region_manifest_test_zh_cn PRIVATE ${RT})
+    target_link_libraries(region_manifest_test_zh_cn PRIVATE Threads::Threads)
+    target_compile_options(region_manifest_test_zh_cn PRIVATE -O2 -UNDEBUG)
+    target_compile_definitions(region_manifest_test_zh_cn PRIVATE SB_ZH_CN=1)
+    add_test(NAME region_manifest_test_zh_cn COMMAND region_manifest_test_zh_cn ${CMAKE_BINARY_DIR}/region_manifest_zh_cn_scratch)
     if(APPLE AND NOT IOS)
         target_link_libraries(install_folder_test PRIVATE "-framework CoreFoundation")  # placement.cpp's iCloud check
         target_link_libraries(portable_test PRIVATE "-framework CoreFoundation")
         target_link_libraries(region_manifest_test PRIVATE "-framework CoreFoundation")
         target_link_libraries(region_manifest_test_pal_de PRIVATE "-framework CoreFoundation")
+        target_link_libraries(region_manifest_test_zh_cn PRIVATE "-framework CoreFoundation")
     endif()
 endif()
 # The PAL (Spanish) release's hook addresses (runtime/region/region.h):
@@ -460,6 +472,15 @@ if(Python3_Interpreter_FOUND)
     else()
         add_test(NAME region_addresses_check_pal_de COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/region_addresses_check.py
             ${ROOT} --region pal-de)
+    endif()
+    # The same for the Chinese (NTSC) disc's tables (-DSB_REGION_SURVEY with
+    # mw_cn/: image.bin, xexsurvey.txt, funcmap.tsv beside mw_usa/).
+    if(SB_REGION_SURVEY AND EXISTS ${SB_REGION_SURVEY}/mw_cn/funcmap.tsv)
+        add_test(NAME region_addresses_check_zh_cn COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/region_addresses_check.py
+            ${ROOT} ${SB_REGION_SURVEY}/mw_usa ${SB_REGION_SURVEY}/mw_cn ${SB_REGION_SURVEY}/mw_cn/funcmap.tsv --region zh-cn)
+    else()
+        add_test(NAME region_addresses_check_zh_cn COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/region_addresses_check.py
+            ${ROOT} --region zh-cn)
     endif()
     # survey/func_map.py (the function map region_map.py takes) and
     # region_map.py's search for jump tables only another build has, on two

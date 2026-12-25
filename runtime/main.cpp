@@ -294,19 +294,16 @@ namespace
 #endif
 }
 
-// The installed disc's release, before settings load: a PAL disc's own
-// language (Spanish, German) is the Language row's default there (a
-// settings.toml a save wrote keeps the language it holds). Cheap: the
-// installs' default.xex sizes (install/locate.h).
+// The installed disc's release, before settings load: a PAL or Chinese disc's
+// own language (Spanish, German, Chinese) is the Language row's default there
+// (a settings.toml a save wrote keeps the language it holds). Cheap: the
+// installs' default.xex sizes, hashing only when two regions share one size
+// (install/manifest.h).
 static void SetReleaseDefaults(int argc, char** argv)
 {
     const install::Manifest* manifest = nullptr;
     if (argc > 1)
-    {
-        std::error_code ec;
-        uint64_t size = std::filesystem::file_size(argv[1], ec);
-        manifest = ec ? nullptr : install::ManifestForXexSize(size);
-    }
+        manifest = install::ManifestForXexFile(argv[1]);
     else if (std::optional<install::GameInstall> game = install::FindGameInstall())
         manifest = game->manifest;
     if (!manifest)
@@ -646,10 +643,10 @@ int main(int argc, char** argv)
             }
             region::Select(release);
             report::RefreshGuestSymbols();
-            // A first run that installed a PAL disc just now loaded the
-            // settings before the disc was known: its language (Spanish,
-            // German) becomes the default and this run's (SetReleaseDefaults
-            // does it before loading on later runs).
+            // A first run that installed a PAL or Chinese disc just now
+            // loaded the settings before the disc was known: its language
+            // (Spanish, German, Chinese) becomes the default and this run's
+            // (SetReleaseDefaults does it before loading on later runs).
             const int32_t language = game::language::DiscLanguage(known->region);
             if (language >= 0 && settings::IsDefault(settings::Id::GameLanguage)
                 && !settings::EnvOverride(settings::Id::GameLanguage) && settings::GetInt(settings::Id::GameLanguage) != language)
