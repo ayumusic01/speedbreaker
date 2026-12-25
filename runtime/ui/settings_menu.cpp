@@ -15,6 +15,7 @@
 #include <stdafx.h>
 #include "ui.h"
 #include "controls_legend.h"
+#include "l10n.h"
 #include "quit_game.h"
 
 #include <apu/audio.h>       // the 7.1 Speakers row's note: the output's channels
@@ -201,7 +202,7 @@ namespace ui
         std::string KeyLabel(double stored)
         {
             if (stored == double(settings::keynames::kNone))
-                return kNoKey;
+                return l10n::T(kNoKey);
             if (!(stored >= 1 && stored < double(SDL_SCANCODE_COUNT)))
                 return "?";
             SDL_Scancode sc = SDL_Scancode(int(stored));
@@ -210,14 +211,14 @@ namespace ui
                 name = SDL_GetScancodeName(sc);
             if (!name || !name[0])
                 name = settings::keynames::Token(uint16_t(stored));
-            return name && name[0] ? name : "?";
+            return name && name[0] ? l10n::T(name) : "?";
         }
 
         // A key the wait refused, for the help line.
         std::string RefusedName(SDL_Scancode sc)
         {
             std::string name = KeyLabel(double(sc));
-            return name == "?" || name == kNoKey ? "That key" : name;
+            return name == "?" || name == l10n::T(kNoKey) ? l10n::T("That key") : name;
         }
 
         // The other controls that have any of this row's keys ("D-pad
@@ -236,7 +237,7 @@ namespace ui
                     for (double th : theirs)
                         shared |= m != double(settings::keynames::kNone) && m == th;
                 if (shared)
-                    text += (text.empty() ? "" : ", ") + std::string(settings::Info(other.id).label);
+                    text += (text.empty() ? "" : l10n::S(", ")) + std::string(l10n::T(settings::Info(other.id).label));
             }
             return text;
         }
@@ -245,7 +246,7 @@ namespace ui
         // a key" or "none"; a row has two and a gap.
         float KeyCellWidth()
         {
-            float width = std::max(ImGui::CalcTextSize(kPressAKey).x, ImGui::CalcTextSize(kNoKey).x);
+            float width = std::max(ImGui::CalcTextSize(l10n::T(kPressAKey)).x, ImGui::CalcTextSize(l10n::T(kNoKey)).x);
             for (const auto& o : settings::Options())
                 if (o.type == settings::Type::Key)
                     width = std::max(width, ImGui::CalcTextSize(KeyLabel(settings::GetStoredValue(o.id)).c_str()).x);
@@ -270,8 +271,10 @@ namespace ui
             std::string text = settings::FormatValue(o.id, value);
             if (text == "?")
                 return text;
+            if (const char* zh = l10n::T(text.c_str()); zh != text.c_str())
+                text = zh;
             if (o.id == Id::ShadowEdges && int32_t(value) == int32_t(settings::ShadowEdgesMode::Auto))
-                return std::format("{} ({})", text, gpu::renderer::SmoothShadowEdges(int32_t(value)) ? "Smooth" : "Classic");
+                return std::format("{} ({})", text, gpu::renderer::SmoothShadowEdges(int32_t(value)) ? l10n::T("Smooth") : l10n::T("Classic"));
             if (o.id == Id::InternalResolution || (o.id == Id::ShadowResolution && int32_t(value) == settings::kShadowResolutionAuto))
             {
                 uint32_t regionW = 0, regionH = 0;
@@ -344,7 +347,7 @@ namespace ui
         void RowDescription(const settings::Option& o)
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", o.description);
+            ImGui::TextWrapped("%s", l10n::Desc(o.id, o.description));
             ImGui::PopStyleColor();
         }
 
@@ -380,12 +383,12 @@ namespace ui
                 return false;
             PushAccentText();
             if (action == ModAction::Update)
-                ImGui::TextUnformatted("Press A to update.");
+                ImGui::TextUnformatted(l10n::T("Press A to update."));
             else if (choice != o.defaultValue)
-                ImGui::TextUnformatted(
-                    "Not applied until the mod is downloaded. Press A to download.");
+                ImGui::TextUnformatted(l10n::T(
+                    "Not applied until the mod is downloaded. Press A to download."));
             else
-                ImGui::TextUnformatted("Press A to download.");
+                ImGui::TextUnformatted(l10n::T("Press A to download."));
             PopAccentText();
             return true;
         }
@@ -405,13 +408,18 @@ namespace ui
                 if (mods::packs::UnlistedAllowed())
                 {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.94f, 0.35f, 0.31f, 1.0f));
-                    ImGui::TextWrapped("Developer switch NFSMW_MODS_UNLISTED is set: files that aren't on "
-                                       "SpeedBreaker's pack list are loaded too. For pack authors only.");
+                    ImGui::TextWrapped("%s", l10n::T("Developer switch NFSMW_MODS_UNLISTED is set: files that aren't on "
+                                                      "SpeedBreaker's pack list are loaded too. For pack authors only."));
                     ImGui::PopStyleColor();
                 }
                 else if (const uint64_t refused = mods::RefusedFiles())
-                    ImGui::TextDisabled("%llu file%s not on SpeedBreaker's pack list %s not loaded.",
-                        (unsigned long long)refused, refused == 1 ? "" : "s", refused == 1 ? "was" : "were");
+                {
+                    if (l10n::Chinese())
+                        ImGui::TextDisabled("%llu 个文件不在 SpeedBreaker 的模组包列表中，未加载。", (unsigned long long)refused);
+                    else
+                        ImGui::TextDisabled("%llu file%s not on SpeedBreaker's pack list %s not loaded.",
+                            (unsigned long long)refused, refused == 1 ? "" : "s", refused == 1 ? "was" : "were");
+                }
                 else
                     RowDescription(o);
                 if (const mods::packs::Pack* pack = mods::PackOf(*mod))
@@ -423,22 +431,23 @@ namespace ui
             }
             else
             {
-                ImGui::TextDisabled("Current: %s.", currentText ? currentText(choice) : ValueText(o, choice).c_str());
+                // Plain "Current: <value>.": the translated format (中文：当前：…。)
+                ImGui::TextDisabled(l10n::T("Current: %s."), currentText ? currentText(choice) : ValueText(o, choice).c_str());
                 RowDescription(o);
             }
             if (ModActionLine(o, choice))
                 ;  // the RESTART marker covers the rest
             else if (env)
-                ImGui::TextDisabled("%s sets this for this run: %s. The choice here is saved for later runs.", env,
+                ImGui::TextDisabled(l10n::T("%s sets this for this run: %s. The choice here is saved for later runs."), env,
                     ValueText(o, settings::GetValue(o.id)).c_str());
             else if (settings::RestartPending(o.id))
             {
                 PushAccentText();
-                ImGui::TextUnformatted("Takes effect the next time the game starts.");
+                ImGui::TextUnformatted(l10n::T("Takes effect the next time the game starts."));
                 PopAccentText();
             }
             else
-                ImGui::TextDisabled("Changes take effect the next time the game starts.");
+                ImGui::TextDisabled("%s", l10n::T("Changes take effect the next time the game starts."));
         }
 
         // A row the menu shows: not hidden, a mod's only while its pack is on
@@ -515,12 +524,13 @@ namespace ui
             bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
             if (focused || (hovered && s_described == Id::Count))
                 s_described = o.id;
-            const float mid = RowLabel(labelPos, o.label);
+            const char* label = l10n::T(o.label);
+            const float mid = RowLabel(labelPos, label);
 
             // Markers after the label: mod files, set
             // by the environment, waits for a restart.
             {
-                float x = labelPos.x + ImGui::CalcTextSize(o.label).x + 10.0f * s;
+                float x = labelPos.x + ImGui::CalcTextSize(label).x + 10.0f * s;
                 ImDrawList* draw = ImGui::GetWindowDrawList();
                 auto marker = [&](const char* text, ImU32 color) {
                     ImGui::PushFont(nullptr, 15.0f);
@@ -538,27 +548,27 @@ namespace ui
                     switch (mods::GetState(key).status)
                     {
                     case mods::Status::Missing:
-                        marker("NOT DOWNLOADED", IM_COL32(0xF0, 0x5A, 0x4F, 0xFF));
+                        marker(l10n::T("NOT DOWNLOADED"), IM_COL32(0xF0, 0x5A, 0x4F, 0xFF));
                         break;
                     case mods::Status::UpdateAvailable:
-                        marker("UPDATE AVAILABLE",
+                        marker(l10n::T("UPDATE AVAILABLE"),
                             ImGui::GetColorU32(ImGuiCol_PlotLines));
                         break;
                     default:
-                        marker("DOWNLOADED", IM_COL32(0x5C, 0xC8, 0x6E, 0xFF));
+                        marker(l10n::T("DOWNLOADED"), IM_COL32(0x5C, 0xC8, 0x6E, 0xFF));
                         break;
                     }
                 }
                 if (ModKey(o.id) && mods::packs::UnlistedAllowed())
-                    marker("UNLISTED FILES ON", IM_COL32(0xF0, 0x5A, 0x4F, 0xFF));
+                    marker(l10n::T("UNLISTED FILES ON"), IM_COL32(0xF0, 0x5A, 0x4F, 0xFF));
                 if (settings::EnvOverride(o.id))
                     marker("ENV", ImGui::GetColorU32(ImGuiCol_TextDisabled));
                 if (settings::RestartPending(o.id))
-                    marker("RESTART", ImGui::GetColorU32(ImGuiCol_PlotLines));
+                    marker(l10n::T("RESTART"), ImGui::GetColorU32(ImGuiCol_PlotLines));
                 // The row is the saved choice; the system (the green button)
                 // changed the window this session: say what it is now.
                 if (o.id == Id::Fullscreen && !locked && video::FullscreenWindowDiffers())
-                    marker(video::WindowFullscreen() ? "NOW FULLSCREEN" : "NOW WINDOWED", ImGui::GetColorU32(ImGuiCol_TextDisabled));
+                    marker(video::WindowFullscreen() ? l10n::T("NOW FULLSCREEN") : l10n::T("NOW WINDOWED"), ImGui::GetColorU32(ImGuiCol_TextDisabled));
             }
 
             int delta = 0;
@@ -650,7 +660,7 @@ namespace ui
             bool focused = ImGui::IsItemFocused();
             if (focused || (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem) && s_described == Id::Count))
                 s_described = e.id;
-            const float mid = RowLabel(labelPos, o.label);
+            const float mid = RowLabel(labelPos, l10n::T(o.label));
 
             if (focused && s_slotRow != e.id)
             {
@@ -706,7 +716,7 @@ namespace ui
                 const bool waitingHere = s_waiting == ids[i];
                 const bool chosen = focused && s_slot == i;
                 const double stored = settings::GetStoredValue(ids[i]);
-                const std::string text = waitingHere ? kPressAKey : KeyLabel(stored);
+                const std::string text = waitingHere ? l10n::T(kPressAKey) : KeyLabel(stored);
                 const ImVec2 size = ImGui::CalcTextSize(text.c_str());
                 ImU32 color;
                 if (waitingHere)
@@ -736,7 +746,7 @@ namespace ui
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + LabelInset());
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (RowHeight() - ImGui::GetTextLineHeight()) * 0.5f);
             PushAccentText();
-            ImGui::TextUnformatted("Controller");
+            ImGui::TextUnformatted(l10n::T("Controller"));
             PopAccentText();
             ImGui::TableNextColumn();
         }
@@ -766,7 +776,7 @@ namespace ui
             const bool focused = ImGui::IsItemFocused();
             if (focused || (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem) && s_described == Id::Count))
                 s_described = a.id;
-            const float mid = RowLabel(labelPos, o.label);
+            const float mid = RowLabel(labelPos, l10n::T(o.label));
 
             bool waiting = s_padWaiting == action;
             if (waiting && !focused)
@@ -820,7 +830,7 @@ namespace ui
             ImGui::Dummy(ImVec2(valueWidth + arrow * 2, arrow));
             const bool waitingNow = s_padWaiting == action;
             const pad::Input input = pad::StoredLayout()[size_t(action)];
-            const std::string text = waitingNow ? "Press a button" : pad::Info(input).label;
+            const std::string text = waitingNow ? l10n::T("Press a button") : l10n::T(pad::Info(input).label);
             const ImVec2 size = ImGui::CalcTextSize(text.c_str());
             ImU32 color;
             if (waitingNow)
@@ -862,6 +872,8 @@ namespace ui
             bool focused = ImGui::IsItemFocused();
             if (focused || (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem) && s_described == Id::Count))
                 described = true;
+            label = l10n::T(label);
+            value = l10n::T(value);
             const float mid = RowLabel(labelPos, label);
             ImGui::TableNextColumn();
             float arrow = ImGui::GetFrameHeight();
@@ -898,15 +910,21 @@ namespace ui
         {
             const hid::wheel::Assignment axes = hid::wheel::Axes();
             const hid::wheel::Reading now = hid::wheel::Last();
-            std::string text = axes.steer < 0
-                ? "Steering: none"
-                : std::format("Steering axis {}{}: {:+.0f}%", axes.steer,
-                      settings::GetBool(Id::InvertSteering) ? " inverted" : "", double(now.steer) * 100.0);
+            std::string text;
+            if (axes.steer < 0)
+                text = l10n::T("Steering: none");
+            else
+            {
+                char line[160];
+                std::snprintf(line, sizeof(line), l10n::T("Steering axis %d%s: %+.0f%%"), axes.steer,
+                    settings::GetBool(Id::InvertSteering) ? l10n::T(" inverted") : "", double(now.steer) * 100.0);
+                text = line;
+            }
             struct Row { const char* name; int axis; float value; };
             for (const Row& row : { Row{ "Throttle", axes.throttle, now.throttle }, Row{ "Brake", axes.brake, now.brake },
                                     Row{ "Clutch", axes.clutch, now.clutch } })
-                text += row.axis < 0 ? std::format("   {}: none", row.name)
-                                     : std::format("   {} {}: {:.0f}%", row.name, row.axis, double(row.value) * 100.0);
+                text += row.axis < 0 ? "   " + std::string(l10n::T(row.name)) + l10n::T(": none")
+                                     : std::format("   {} {}: {:.0f}%", l10n::T(row.name), row.axis, double(row.value) * 100.0);
             return text;
         }
 
@@ -983,13 +1001,13 @@ namespace ui
                 return false;
             }
             s_quit.Shown();
-            ImGui::TextUnformatted("Quit SpeedBreaker? Progress since your last save will be lost.");
+            ImGui::TextUnformatted(l10n::T("Quit SpeedBreaker? Progress since your last save will be lost."));
             ImGui::Spacing();
-            const bool quitPressed = ImGui::Button("Quit");
+            const bool quitPressed = ImGui::Button(l10n::T("Quit"));
             ImGui::SameLine();
             if (s_quit.TakeFocus())
                 ImGui::SetKeyboardFocusHere();  // Cancel (quit::Prompt::kDefaultFocus)
-            const bool cancelPressed = ImGui::Button("Cancel");
+            const bool cancelPressed = ImGui::Button(l10n::T("Cancel"));
             ImGui::SetItemDefaultFocus();
             quit::Outcome outcome = quit::Outcome::None;
             const char* how = "";
@@ -1022,7 +1040,7 @@ namespace ui
                 if (!SDL_PushEvent(&e))
                 {
                     fprintf(stderr, "[ui] Quit Game: couldn't queue the quit: %s\n", SDL_GetError());
-                    Toast("Couldn't quit. Close the game's window instead.");
+                    Toast(l10n::T("Couldn't quit. Close the game's window instead."));
                     s_quit.QuitFailed();
                 }
             }
@@ -1030,6 +1048,30 @@ namespace ui
             return true;
         }
 #endif
+
+        // video::HdrStatus() as the help line says it: its fixed and its two
+        // counted forms ("HDR10 (PQ), up to 1000 nits") in Chinese on the
+        // Chinese release. The counted forms carry numbers, so their units
+        // are translated with snprintf rather than by exact lookup.
+        std::string HdrStatusText()
+        {
+            const std::string status = video::HdrStatus();
+            if (!l10n::Chinese())
+                return status;
+            double a = 0.0, b = 0.0;
+            char line[160];
+            if (sscanf(status.c_str(), "HDR10 (PQ), up to %lf nits", &a) == 1)
+            {
+                std::snprintf(line, sizeof(line), l10n::T("HDR10 (PQ), up to %.0f nits"), a);
+                return line;
+            }
+            if (sscanf(status.c_str(), "Extended Linear (EDR), up to %lfx (headroom %lf)", &a, &b) == 2)
+            {
+                std::snprintf(line, sizeof(line), l10n::T("Extended Linear (EDR), up to %.2fx (headroom %.2f)"), a, b);
+                return line;
+            }
+            return l10n::T(status.c_str());
+        }
 
         void HelpLine()
         {
@@ -1041,11 +1083,11 @@ namespace ui
             if (s_describedBugReport)
             {
 #if defined(__APPLE__) && TARGET_OS_IOS
-                ImGui::TextWrapped("Saves the recent logs, crash and hang reports, your settings, a system summary and a screenshot "
-                                   "in one .zip in the Files app (SpeedBreaker folder). Nothing is uploaded: send the file yourself.");
+                ImGui::TextWrapped("%s", l10n::T("Saves the recent logs, crash and hang reports, your settings, a system summary and a screenshot "
+                                   "in one .zip in the Files app (SpeedBreaker folder). Nothing is uploaded: send the file yourself."));
 #else
-                ImGui::TextWrapped("Saves the recent logs, crash and hang reports, your settings, a system summary and a screenshot "
-                                   "in one .zip on the Desktop (or the game's data folder). Nothing is uploaded: send the file yourself.");
+                ImGui::TextWrapped("%s", l10n::T("Saves the recent logs, crash and hang reports, your settings, a system summary and a screenshot "
+                                   "in one .zip on the Desktop (or the game's data folder). Nothing is uploaded: send the file yourself."));
 #endif
                 std::string message = report::BugReportMessage();
                 const bool saved = report::GetBugReportState() == report::BugReportState::Saved;
@@ -1062,7 +1104,8 @@ namespace ui
                     if (saved && cut == std::string::npos && (cut = message.rfind(": ")) != std::string::npos)
                         cut++;  // iOS: "Saved to the Files app, SpeedBreaker folder: <name>"
                     if (cut != std::string::npos)
-                        message = saved ? "Saved: " + message.substr(cut + 1) : "Couldn't save the bug report: " + message.substr(cut + 2);
+                        message = saved ? std::string(l10n::T("Saved:")) + " " + message.substr(cut + 1)
+                                        : std::string(l10n::T("Couldn't save the bug report:")) + " " + message.substr(cut + 2);
                 }
                 if (saved)
                 {
@@ -1083,23 +1126,23 @@ namespace ui
                     const char* name = hid::wheel::StepName(step);
                     PushAccentText();
                     if (!c.found)
-                        ImGui::TextWrapped("%zu of %zu, %s. %s%s", size_t(step) + 1, hid::wheel::kStepCount, name,
-                            hid::wheel::StepAsk(step), hid::wheel::StepIsButton(step) ? "." : ", then A to keep it.");
+                        ImGui::TextWrapped(l10n::T("%zu of %zu, %s. %s%s"), size_t(step) + 1, hid::wheel::kStepCount, l10n::T(name),
+                            l10n::T(hid::wheel::StepAsk(step)), hid::wheel::StepIsButton(step) ? l10n::T(".") : l10n::T(", then A to keep it."));
                     else if (hid::wheel::StepIsButton(step))
-                        ImGui::TextWrapped("%s: button %d. A, or the same button again, keeps it; another button replaces it.",
-                            name, c.button);
+                        ImGui::TextWrapped(l10n::T("%s: button %d. A, or the same button again, keeps it; another button replaces it."),
+                            l10n::T(name), c.button);
                     else
-                        ImGui::TextWrapped("%s: axis %d, %+d to %+d, %.0f%% of its travel. A keeps it.", name, c.axis, int(c.rest),
+                        ImGui::TextWrapped(l10n::T("%s: axis %d, %+d to %+d, %.0f%% of its travel. A keeps it."), l10n::T(name), c.axis, int(c.rest),
                             int(c.full), double(c.moved) * 100.0);
                     PopAccentText();
-                    ImGui::TextDisabled(hid::wheel::StepIsButton(step)
-                        ? "D-pad right skips, left goes back, down stops (keeping what's set). Esc stops too."
-                        : "D-pad right skips, left goes back; B, Esc or D-pad down stops (keeping what's set).");
+                    ImGui::TextDisabled("%s", hid::wheel::StepIsButton(step)
+                        ? l10n::T("D-pad right skips, left goes back, down stops (keeping what's set). Esc stops too.")
+                        : l10n::T("D-pad right skips, left goes back; B, Esc or D-pad down stops (keeping what's set)."));
                 }
                 else
-                    ImGui::TextWrapped("Teaches the game your wheel: both ends of its turn, each pedal, and a button for "
+                    ImGui::TextWrapped("%s", l10n::T("Teaches the game your wheel: both ends of its turn, each pedal, and a button for "
                                        "every control, one at a time. A keeps what each step saw; the D-pad skips a step "
-                                       "or goes back. Only a wheel that comes out wrong needs this.");
+                                       "or goes back. Only a wheel that comes out wrong needs this."));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 ImGui::TextWrapped("%s", WheelReadings().c_str());
                 ImGui::PopStyleColor();
@@ -1107,11 +1150,11 @@ namespace ui
             }
             if (s_describedPadReset)
             {
-                ImGui::TextWrapped("Puts every controller action back on the game's own buttons (Control Type 1 in the game's "
-                                   "Options > Controls).");
+                ImGui::TextWrapped("%s", l10n::T("Puts every controller action back on the game's own buttons (Control Type 1 in the game's "
+                                   "Options > Controls)."));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", pad::IsDefault(pad::StoredLayout()) ? "The game's own controls are in use."
-                                                                             : "This layout is in use, whichever Control Type the game's options have.");
+                ImGui::TextWrapped("%s", pad::IsDefault(pad::StoredLayout()) ? l10n::T("The game's own controls are in use.")
+                                                                             : l10n::T("This layout is in use, whichever Control Type the game's options have."));
                 ImGui::PopStyleColor();
                 return;
             }
@@ -1128,15 +1171,15 @@ namespace ui
                 if (s_padWaiting == action)
                 {
                     PushAccentText();
-                    ImGui::Text("Press the button for %s on the controller. Start or Esc cancels.", o.label);
+                    ImGui::Text(l10n::T("Press the button for %s on the controller. Start or Esc cancels."), l10n::T(o.label));
                     PopAccentText();
                     ImGui::TextDisabled(" ");
                     return;
                 }
-                ImGui::TextWrapped("%s", o.description);
+                ImGui::TextWrapped("%s", l10n::T(o.description));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("While driving; the menus keep A and B. A: choose its button (the action on it takes this one's). "
-                                   "X: back to %s.", pad::Info(pad::Info(action).defaultInput).label);
+                ImGui::TextWrapped(l10n::T("While driving; the menus keep A and B. A: choose its button (the action on it takes this one's). "
+                                   "X: back to %s."), l10n::T(pad::Info(pad::Info(action).defaultInput).label));
                 ImGui::PopStyleColor();
                 return;
             }
@@ -1147,34 +1190,34 @@ namespace ui
                 {
                     PushAccentText();
                     if (s_refused != SDL_SCANCODE_UNKNOWN)
-                        ImGui::Text("%s can't be used here. Press another key; Esc or B cancels.", RefusedName(s_refused).c_str());
+                        ImGui::Text(l10n::T("%s can't be used here. Press another key; Esc or B cancels."), RefusedName(s_refused).c_str());
                     else
-                        ImGui::Text("Press the key for %s. Esc or B cancels.", o.label);
+                        ImGui::Text(l10n::T("Press the key for %s. Esc or B cancels."), l10n::T(o.label));
                     PopAccentText();
                     ImGui::TextDisabled(" ");
                     return;
                 }
-                ImGui::TextWrapped("%s", o.description);
+                ImGui::TextWrapped("%s", l10n::T(o.description));
                 // The keyboard's keys for what the legend names in
                 // controller terms (Y, X); and a key on several controls is
                 // fine (the defaults share the arrows), but say which, in
                 // case it wasn't meant.
                 std::string also = SharedWith(e);
-                ImGui::TextDisabled("Enter sets the key, Backspace clears it, Delete restores the row.%s%s%s",
-                    also.empty() ? "" : "  Also: ", also.c_str(), also.empty() ? "" : ".");
+                ImGui::TextDisabled(l10n::T("Enter sets the key, Backspace clears it, Delete restores the row.%s%s%s"),
+                    also.empty() ? "" : l10n::T("  Also: "), also.c_str(), also.empty() ? "" : l10n::T("."));
                 return;
             }
             if (o.id == Id::Fullscreen && video::FullscreenLocked())
             {
-                ImGui::TextDisabled("Always on in Game Mode: Steam sets the resolution (Properties > Game Resolution).");
+                ImGui::TextDisabled("%s", l10n::T("Always on in Game Mode: Steam sets the resolution (Properties > Game Resolution)."));
                 return;
             }
             // The window's own fullscreen button (or the system) changed it for
             // this session; the setting still decides how the game starts.
             if (o.id == Id::Fullscreen && video::FullscreenWindowDiffers() && !settings::EnvOverride(o.id))
             {
-                ImGui::TextDisabled("The window is %s for now. The game starts %s, as set here.",
-                    video::WindowFullscreen() ? "fullscreen" : "windowed", settings::GetBool(Id::Fullscreen) ? "fullscreen" : "windowed");
+                ImGui::TextDisabled(l10n::T("The window is %s for now. The game starts %s, as set here."),
+                    video::WindowFullscreen() ? l10n::T("fullscreen") : l10n::T("windowed"), settings::GetBool(Id::Fullscreen) ? l10n::T("fullscreen") : l10n::T("windowed"));
                 return;
             }
             // Language: what the installed files give the language chosen
@@ -1185,36 +1228,37 @@ namespace ui
                 const char* env = settings::EnvOverride(o.id);
                 const double value = env ? settings::GetValue(o.id) : settings::GetStoredValue(o.id);
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", game::language::MenuNote(int32_t(value)).c_str());
+                ImGui::TextWrapped("%s", l10n::Chinese() ? game::language::MenuNoteZh(int32_t(value)).c_str()
+                                                         : game::language::MenuNote(int32_t(value)).c_str());
                 ImGui::PopStyleColor();
                 if (env)
-                    ImGui::TextDisabled("%s sets this for this run: %s. The choice here is saved for later runs.", env,
-                        settings::FormatValue(o.id, value).c_str());
+                    ImGui::TextDisabled(l10n::T("%s sets this for this run: %s. The choice here is saved for later runs."), env,
+                        l10n::T(settings::FormatValue(o.id, value).c_str()));
                 else if (settings::RestartPending(o.id))
                 {
                     PushAccentText();
-                    ImGui::TextUnformatted("Takes effect the next time the game starts.");
+                    ImGui::TextUnformatted(l10n::T("Takes effect the next time the game starts."));
                     PopAccentText();
                 }
                 else
-                    ImGui::TextDisabled("Changes take effect the next time the game starts.");
+                    ImGui::TextDisabled("%s", l10n::T("Changes take effect the next time the game starts."));
                 return;
             }
             if (o.id == Id::HdHudMod)
             {
                 RestartRow(o, [](double choice) {
-                    return choice != 0.0 ? "HD HUD textures" : "Original HUD textures";
+                    return choice != 0.0 ? l10n::T("HD HUD textures") : l10n::T("Original HUD textures");
                 });
                 return;
             }
             if (o.id == Id::MainMenuQuit)
             {
-                RestartRow(o, [](double choice) { return choice != 0.0 ? "Quit enabled" : "Original behavior"; });
+                RestartRow(o, [](double choice) { return choice != 0.0 ? l10n::T("Quit enabled") : l10n::T("Original behavior"); });
                 return;
             }
             if (o.id == Id::FixCopSpoilerDamage || o.id == Id::FixTimebug)
             {
-                RestartRow(o, [](double choice) { return choice != 0.0 ? "Bugfix" : "Original behavior"; });
+                RestartRow(o, [](double choice) { return choice != 0.0 ? l10n::T("Bugfix") : l10n::T("Original behavior"); });
                 return;
             }
             if (o.id == Id::GamepadPrompts || o.id == Id::IntroVideos)
@@ -1227,87 +1271,87 @@ namespace ui
             if (o.id == Id::BlackEdition)
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", o.description);
+                ImGui::TextWrapped("%s", l10n::T(o.description));
                 ImGui::PopStyleColor();
                 if (const char* env = settings::EnvOverride(o.id))
-                    ImGui::TextDisabled("%s sets this for this run: %s. The choice here is saved for later runs.", env,
+                    ImGui::TextDisabled(l10n::T("%s sets this for this run: %s. The choice here is saved for later runs."), env,
                         ValueText(o, settings::GetValue(o.id)).c_str());
                 else if (settings::RestartPending(o.id))
                 {
                     PushAccentText();
-                    ImGui::TextUnformatted("Takes effect the next time the game starts.");
+                    ImGui::TextUnformatted(l10n::T("Takes effect the next time the game starts."));
                     PopAccentText();
                 }
                 else
-                    ImGui::TextDisabled("Changes take effect the next time the game starts.");
+                    ImGui::TextDisabled("%s", l10n::T("Changes take effect the next time the game starts."));
                 return;
             }
             // 7.1 Speakers: what it does, then (below) what this output is.
             // (Other rows show only the line below: their descriptions have
             // been left out of the help line since the Controls page, PR #12.)
             if (o.id == Id::Speakers71)
-                ImGui::TextWrapped("%s", o.description);
+                ImGui::TextWrapped("%s", l10n::T(o.description));
             // The experiment's finer scale wins over Screen Resolution's.
             if (float scale = video::PresentScaleOverride(); o.id == Id::PresentScale && scale > 0.0f)
-                ImGui::TextDisabled("NFSMW_PRESENT_SCALE sets %.2f for this run.", double(scale));
+                ImGui::TextDisabled(l10n::T("NFSMW_PRESENT_SCALE sets %.2f for this run."), double(scale));
             else if (const char* env = settings::EnvOverride(o.id))
-                ImGui::TextDisabled("%s sets this for this run: %s. The choice here is saved for later runs.", env,
+                ImGui::TextDisabled(l10n::T("%s sets this for this run: %s. The choice here is saved for later runs."), env,
                     ValueText(o, settings::GetValue(o.id)).c_str());
             else if (settings::RestartPending(o.id))
             {
                 PushAccentText();
-                ImGui::TextUnformatted("Takes effect the next time the game starts.");
+                ImGui::TextUnformatted(l10n::T("Takes effect the next time the game starts."));
                 PopAccentText();
             }
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && video::FrameRate() == 30)
-                ImGui::TextDisabled("Off while the game runs at 30 fps (Frame Rate).");
+                ImGui::TextDisabled("%s", l10n::T("Off while the game runs at 30 fps (Frame Rate)."));
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && !video::HfrOffered())
-                ImGui::TextDisabled("This screen shows 60 pictures a second: nothing to add here.");
+                ImGui::TextDisabled("%s", l10n::T("This screen shows 60 pictures a second: nothing to add here."));
             else if (o.id == Id::Hdr || o.id == Id::HdrFormat || o.id == Id::HdrStrength || o.id == Id::HdrPaperWhite)
-                ImGui::TextDisabled("In use: %s.", video::HdrStatus());
+                ImGui::TextDisabled(l10n::T("In use: %s."), HdrStatusText().c_str());
             // What this output is, so a 7.1 owner can tell it applies.
             else if (o.id == Id::Speakers71)
             {
                 const int channels = apu::OutputChannels();
                 if (apu::SurroundOnBothPairs())
-                    ImGui::TextDisabled("In use: 7.1, the surround channels on both pairs.");
+                    ImGui::TextDisabled("%s", l10n::T("In use: 7.1, the surround channels on both pairs."));
                 else if (channels == 8)
-                    ImGui::TextDisabled("This output is 7.1 (8 channels).%s",
-                        settings::GetBool(o.id) ? "" : " Off: one of its surround pairs is silent.");
+                    ImGui::TextDisabled(l10n::T("This output is 7.1 (8 channels).%s"),
+                        settings::GetBool(o.id) ? "" : l10n::T(" Off: one of its surround pairs is silent."));
                 else if (channels > 0)
-                    ImGui::TextDisabled("This output has %d channel%s, not 7.1: nothing changes here.", channels, channels == 1 ? "" : "s");
+                    ImGui::TextDisabled(l10n::T("This output has %d channel(s), not 7.1: nothing changes here."), channels);
                 else
-                    ImGui::TextDisabled("No sound output.");
+                    ImGui::TextDisabled("%s", l10n::T("No sound output."));
             }
             else if (o.apply == settings::Apply::Restart)
-                ImGui::TextDisabled("Changes take effect the next time the game starts.");
+                ImGui::TextDisabled("%s", l10n::T("Changes take effect the next time the game starts."));
             else if (std::string note = o.id == Id::FrameRate ? video::AutoFrameRateNote() : std::string(); !note.empty())
-                ImGui::TextDisabled("%s", note.c_str());  // what Auto runs at now
+                ImGui::TextDisabled("%s", l10n::T(note.c_str()));  // what Auto runs at now
             else if (o.id == Id::HideEsrbDisclaimer || o.id == Id::HideXboxLiveEntry)
             {
-                ImGui::TextDisabled("Current: %s", settings::GetBool(o.id) ? "Hidden." : "Shown.");
+                ImGui::TextDisabled(l10n::T("Current: %s"), settings::GetBool(o.id) ? l10n::T("Hidden.") : l10n::T("Shown."));
                 RowDescription(o);
             }
             else if (o.id == Id::InGameTraxSkip)
             {
-                ImGui::TextDisabled("Current: %s", settings::GetBool(o.id) ? "Allow skip." : "Original behavior.");
+                ImGui::TextDisabled(l10n::T("Current: %s"), settings::GetBool(o.id) ? l10n::T("Allow skip.") : l10n::T("Original behavior."));
                 RowDescription(o);
             }
             else if (o.id == Id::PercentComplete1Lap)
             {
-                ImGui::TextDisabled("Current: %s", settings::GetBool(o.id) ? "Percent complete." : "Original behavior.");
+                ImGui::TextDisabled(l10n::T("Current: %s"), settings::GetBool(o.id) ? l10n::T("Percent complete.") : l10n::T("Original behavior."));
                 RowDescription(o);
             }
             else if (o.id == Id::FixBustedScenes || o.id == Id::FixLeaderboardRefresh
                 || o.id == Id::FixPursuitCrashes || o.id == Id::FixStuckWeather)
             {
-                ImGui::TextDisabled("Current: %s", settings::GetBool(o.id) ? "Bugfix." : "Original behavior.");
+                ImGui::TextDisabled(l10n::T("Current: %s"), settings::GetBool(o.id) ? l10n::T("Bugfix.") : l10n::T("Original behavior."));
                 RowDescription(o);
             }
             else if (o.id == Id::Subtitles || o.id == Id::MirrorInChaseCams
                 || o.id == Id::TipsOnLoadscreens)
             {
-                ImGui::TextDisabled("Current: %s.", ValueText(o, settings::GetValue(o.id)).c_str());
+                ImGui::TextDisabled(l10n::T("Current: %s."), ValueText(o, settings::GetValue(o.id)).c_str());
                 RowDescription(o);
             }
             // The wheel the page is about - and, for the two rows that need
@@ -1317,10 +1361,10 @@ namespace ui
             {
                 const std::string name = hid::wheel::Name();
                 if ((o.id == Id::ForceFeedback || o.id == Id::CenteringForce) && !hid::wheel::HasForceFeedback())
-                    ImGui::TextDisabled("%s: this system can't drive its motors, so this does nothing. Steering, the pedals and "
-                                        "the buttons all work.", name.empty() ? "This wheel" : name.c_str());
+                    ImGui::TextDisabled(l10n::T("%s: this system can't drive its motors, so this does nothing. Steering, the pedals and "
+                                        "the buttons all work."), name.empty() ? l10n::T("This wheel") : name.c_str());
                 else if (!name.empty())
-                    ImGui::TextDisabled("%s is connected.", name.c_str());
+                    ImGui::TextDisabled(l10n::T("%s is connected."), name.c_str());
                 else
                     ImGui::TextDisabled(" ");
             }
@@ -1356,11 +1400,11 @@ namespace ui
 #if defined(__APPLE__) && TARGET_OS_IOS
         // No F1 key to speak of: the controller's chord (its Back and Start
         // are View and Menu on an Xbox pad), or touch.
-        TitleText("Settings", "View + Menu on a controller, or tap with three fingers");
+        TitleText(l10n::T("Settings"), l10n::T("View + Menu on a controller, or tap with three fingers"));
 #elif defined(__APPLE__)
-        TitleText("Settings", "F1 or Cmd+, / Back + Start");
+        TitleText(l10n::T("Settings"), l10n::T("F1 or Cmd+, / Back + Start"));
 #else
-        TitleText("Settings", "F1 / Back + Start");
+        TitleText(l10n::T("Settings"), l10n::T("F1 / Back + Start"));
 #endif
 
         // Pages: LB/RB (Q/E) or the tabs; not under a dialog, which keeps them.
@@ -1429,7 +1473,7 @@ namespace ui
             for (int c = 0; c < kCategories; c++)
                 if (PageShown(Category(c)))
                 {
-                    names += ImGui::CalcTextSize(settings::CategoryName(Category(c))).x;
+                    names += ImGui::CalcTextSize(l10n::T(settings::CategoryName(Category(c)))).x;
                     tabs++;
                 }
             if (tabs > 0)
@@ -1453,7 +1497,7 @@ namespace ui
                 ImGuiTabItemFlags tabFlags = (s_tabPending && category == s_category) ? ImGuiTabItemFlags_SetSelected : 0;
                 ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tabPadding, ImGui::GetStyle().FramePadding.y));
-                bool open = ImGui::BeginTabItem(settings::CategoryName(category), nullptr, tabFlags);
+                bool open = ImGui::BeginTabItem(l10n::T(settings::CategoryName(category)), nullptr, tabFlags);
                 ImGui::PopStyleVar(); // tabs only, not the page
                 ImGui::PopItemFlag();
                 if (!open)
@@ -1491,9 +1535,9 @@ namespace ui
                     {
                         valueWidth = 2 * KeyCellWidth() + KeyCellGap();
                         for (const char* text : { "Press a button", "Default", "Reset" })
-                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(l10n::T(text)).x);
                         for (const auto& in : pad::kInputTable)
-                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(in.label).x);
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(l10n::T(in.label)).x);
                     }
                     else
                         for (const auto& o : settings::Options())
@@ -1501,10 +1545,10 @@ namespace ui
                                 valueWidth = std::max(valueWidth, ValueWidth(o));
                     if (category == Category::Advanced)
                         for (const char* text : { "Saving...", "Checking...", "Couldn't check (offline)", UpdateRowValue() })
-                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(l10n::T(text)).x);
                     if (category == Category::Wheel)
                         for (const char* text : { "Start", "17/17" })
-                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(l10n::T(text)).x);
                     valueWidth += 2 * kSpaceM * s;
                     float arrow = ImGui::GetFrameHeight();
                     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, cellPadding);
@@ -1588,8 +1632,12 @@ namespace ui
                 anyChanged = true;
         // A newer version (update/updater.h): first, so Down from the rows
         // lands on it.
-        if (const std::string update = update::FooterLabel(); !update.empty())
+        if (std::string update = update::FooterLabel(); !update.empty())
         {
+            // "Update to v0.2.9": the Chinese keeps the version tag as it is.
+            constexpr std::string_view kUpdateTo = "Update to ";
+            if (l10n::Chinese() && std::string_view(update).starts_with(kUpdateTo))
+                update = std::string(l10n::T("Update to ")) + update.substr(kUpdateTo.size());
             PushAccentText();
             const bool pressed = ImGui::Button(update.c_str());
             PopAccentText();
@@ -1598,17 +1646,17 @@ namespace ui
             ImGui::SameLine();
         }
         ImGui::BeginDisabled(!anyChanged);
-        if (ImGui::Button("Reset page"))
+        if (ImGui::Button(l10n::T("Reset page")))
             ImGui::OpenPopup("reset");
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Close"))
+        if (ImGui::Button(l10n::T("Close")))
             CloseSettings();
 #if SB_QUIT_GAME
         // Last, after Close: Down from the rows lands on the footer's first
         // button, so Quit Game takes a Right more, and then asks.
         ImGui::SameLine();
-        if (ImGui::Button("Quit Game") && s_quit.Choose() == quit::Outcome::Asking)
+        if (ImGui::Button(l10n::T("Quit Game")) && s_quit.Choose() == quit::Outcome::Asking)
         {
             fprintf(stderr, "[ui] Quit Game: asking\n");
             ImGui::OpenPopup(kQuitPopup);
@@ -1628,9 +1676,9 @@ namespace ui
                 : s_describedPadReset                    ? ui::controls::Row::ControllerReset
                 : IsPadOption(s_described)               ? ui::controls::Row::Controller
                                                          : ui::controls::Row::Keyboard;
-            const char* legend = s_category == Category::Controls ? ui::controls::Legend(row)
-                                                                 : "D-pad: choose, change   LB RB: page   B: close";
-            for (const char* shorter : { padWaiting ? "Start: cancel" : "LB RB: page   B: close", padWaiting ? "Start: cancel" : "B: close" })
+            const char* legend = l10n::T(s_category == Category::Controls ? ui::controls::Legend(row)
+                                                                 : "D-pad: choose, change   LB RB: page   B: close");
+            for (const char* shorter : { padWaiting ? l10n::T("Start: cancel") : l10n::T("LB RB: page   B: close"), padWaiting ? l10n::T("Start: cancel") : l10n::T("B: close") })
                 if (ImGui::GetCursorPosX() + ImGui::CalcTextSize(legend).x > ImGui::GetWindowContentRegionMax().x)
                     legend = shorter;
             float w = ImGui::CalcTextSize(legend).x;
@@ -1642,9 +1690,9 @@ namespace ui
         if (ImGui::BeginPopupModal("reset", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar))
         {
             popup = true;
-            ImGui::Text("Reset every %s setting to its default?", settings::CategoryName(s_category));
+            ImGui::Text(l10n::T("Reset every %s setting to its default?"), l10n::T(settings::CategoryName(s_category)));
             ImGui::Spacing();
-            if (ImGui::Button("Reset"))
+            if (ImGui::Button(l10n::T("Reset")))
             {
                 for (const auto& o : settings::Options())
                     if (o.category == s_category && (Shown(o) || IsPadOption(o.id)))
@@ -1663,7 +1711,7 @@ namespace ui
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            if (ImGui::Button(l10n::T("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
                 ImGui::CloseCurrentPopup();
             ImGui::SetItemDefaultFocus();
             ImGui::EndPopup();

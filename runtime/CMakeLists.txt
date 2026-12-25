@@ -97,6 +97,13 @@ target_link_libraries(imgui PUBLIC SDL3::SDL3 Vulkan::Vulkan)
 file(READ ${IMGUI}/fonts/Roboto-Medium.ttf UI_FONT_HEX HEX)
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," UI_FONT_BYTES "${UI_FONT_HEX}")
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/ui_font.inc "${UI_FONT_BYTES}\n")
+# The Chinese interface's font (zh-cn branch): Noto Sans SC Medium (OFL-1.1),
+# subset to GB2312 and Latin (runtime/thirdparty/noto, scripts/zh_cn_font.py),
+# compiled in the same way (generated/ui_font_zh_cn.inc) and merged into the
+# UI font as the fallback for Chinese glyphs on the Chinese release.
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/noto/NotoSansSC-Medium.ttf UI_FONT_ZH_CN_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," UI_FONT_ZH_CN_BYTES "${UI_FONT_ZH_CN_HEX}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/ui_font_zh_cn.inc "${UI_FONT_ZH_CN_BYTES}\n")
 # AMD FidelityFX Super Resolution 1 (thirdparty/fsr1, vendored, unmodified):
 # the text of its two headers, compiled in (generated/fsr1_headers.inc) for
 # Upscaling's FSR 1 shaders, which glslang compiles while the game runs

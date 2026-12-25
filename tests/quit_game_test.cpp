@@ -241,6 +241,15 @@ namespace
         return line.find(text) != std::string::npos;
     }
 
+    // ImGui::Button("Label") on the English menus, ImGui::Button(l10n::T("Label"))
+    // on the Chinese release (ui/l10n.h): the label is the same string either way.
+    bool HasButton(const std::string& line, const char* label)
+    {
+        const std::string plain = std::string("ImGui::Button(\"") + label + "\")";
+        const std::string localized = std::string("ImGui::Button(l10n::T(\"") + label + "\"))";
+        return line.find(plain) != std::string::npos || line.find(localized) != std::string::npos;
+    }
+
     // For each line: inside the true branch of an `#if SB_QUIT_GAME`.
     std::vector<bool> QuitGated(const std::vector<std::string>& lines)
     {
@@ -282,13 +291,13 @@ namespace
             // No way out of its own.
             for (const char* name : { "exit(", "_Exit(", "abort(", "SDL_Quit(", "terminate(" })
                 CHECK(!Has(l, name), "settings_menu.cpp:%zu: %s: %s", i + 1, name, Trim(l).c_str());
-            if (Has(l, "ImGui::Button(\"Quit Game\")"))
+            if (HasButton(l, "Quit Game"))
                 button = int(i);
             if (Has(l, "\"Quit SpeedBreaker? Progress since your last save will be lost.\""))
                 text = int(i);
-            if (Has(l, "ImGui::Button(\"Quit\")"))
+            if (HasButton(l, "Quit"))
                 quitButton = int(i);
-            if (Has(l, "ImGui::Button(\"Cancel\")") && quitButton >= 0 && cancelButton < 0 && int(i) > quitButton)
+            if (HasButton(l, "Cancel") && quitButton >= 0 && cancelButton < 0 && int(i) > quitButton)
                 cancelButton = int(i);
             if (Has(l, "s_quit.TakeFocus()"))
                 focus = int(i);
@@ -298,7 +307,7 @@ namespace
                 push = int(i);
             if (Has(l, "s_quit.Back()"))
                 back = int(i);
-            if (Has(l, "ImGui::Button(\"Close\")"))
+            if (HasButton(l, "Close"))
                 close = int(i);
         }
         CHECK(button > 0, "the footer has a Quit Game button");

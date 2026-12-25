@@ -151,6 +151,13 @@ namespace game::language
         const Files* f = FilesOf(id);
         return l && f ? Note(*l, *f) : std::string();
     }
+
+    std::string MenuNoteZh(int32_t id)
+    {
+        const Language* l = Find(id);
+        const Files* f = FilesOf(id);
+        return l && f ? NoteZh(*l, *f) : std::string();
+    }
 }
 
 SB_HOOK(sub_822BCBC8)

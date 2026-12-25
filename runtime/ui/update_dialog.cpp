@@ -17,6 +17,7 @@
 // up/down scrolls the notes, B goes back to the menu.
 #include <stdafx.h>
 #include "ui.h"
+#include "l10n.h"
 
 #include <update/updater.h>
 
@@ -325,35 +326,43 @@ namespace ui
         static std::string text;
         update::Status status = update::GetStatus();
         if (status.phase == update::Phase::Checking)
-            return "Checking...";
+            return l10n::T("Checking...");
         if (!status.result)
-            return "Check";
+            return l10n::T("Check");
         switch (status.result->outcome)
         {
-        case update::Outcome::UpToDate: return "Up to date";
+        case update::Outcome::UpToDate: return l10n::T("Up to date");
         case update::Outcome::Available:
-            text = status.result->label + " is out";
+        {
+            char line[160];
+            std::snprintf(line, sizeof(line), l10n::T("%s is out"), status.result->label.c_str());
+            text = line;
             return text.c_str();
+        }
         case update::Outcome::Offline:
-        case update::Outcome::Timeout: return "Couldn't check (offline)";
-        case update::Outcome::RateLimited: return "Couldn't check (limit)";
-        default: return "Couldn't check";
+        case update::Outcome::Timeout: return l10n::T("Couldn't check (offline)");
+        case update::Outcome::RateLimited: return l10n::T("Couldn't check (limit)");
+        default: return l10n::T("Couldn't check");
         }
     }
 
     void UpdateRowHelp()
     {
-        ImGui::TextWrapped("Asks GitHub whether a newer " SB_APP_NAME " is out, and sends nothing but the question. With Check for "
-                           "Updates at Startup on, the game also asks once at each launch.");
+        if (l10n::Chinese())
+            ImGui::TextWrapped("向 GitHub 查询是否有新版 %s，除这个问题外不发送任何内容。开启“启动时检查更新”后，每次启动游戏也会查询一次。",
+                SB_APP_NAME);
+        else
+            ImGui::TextWrapped("Asks GitHub whether a newer " SB_APP_NAME " is out, and sends nothing but the question. With Check for "
+                               "Updates at Startup on, the game also asks once at each launch.");
         update::Status status = update::GetStatus();
         if (status.phase == update::Phase::Checking)
-            ImGui::TextDisabled("Checking...");
+            ImGui::TextDisabled("%s", l10n::T("Checking..."));
         else if (!status.result)
-            ImGui::TextDisabled("This version: v%s", update::RunningVersion().c_str());
+            ImGui::TextDisabled(l10n::T("This version: v%s"), update::RunningVersion().c_str());
         else if (status.result->outcome == update::Outcome::Available)
         {
             PushAccentText();
-            ImGui::Text("%s (you have v%s)", status.result->headline.c_str(), status.result->current.c_str());
+            ImGui::Text(l10n::T("%s (you have v%s)"), status.result->headline.c_str(), status.result->current.c_str());
             PopAccentText();
         }
         else if (status.result->outcome == update::Outcome::UpToDate)

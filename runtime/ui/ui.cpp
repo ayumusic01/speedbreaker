@@ -2,6 +2,7 @@
 #include <stdafx.h>
 #include "ui.h"
 #include "cursor_idle.h"
+#include "l10n.h"
 
 #include <hid/input.h>
 #include <hid/wheel.h>       // the settings chord and the menus from a steering wheel
@@ -39,6 +40,13 @@ namespace ui
 #include "ui_font.inc"
         };
         constexpr float kFontSize = 21.0f;  // at 720 points of window height
+        // The Chinese interface's font on the Chinese (NTSC) release: Noto
+        // Sans SC Medium (OFL-1.1), subset to GB2312 and Latin by
+        // scripts/zh_cn_font.py (thirdparty/noto), merged into Roboto so
+        // Chinese text is drawn with the same sizes and layout.
+        const unsigned char kFontZhCn[] = {
+#include "ui_font_zh_cn.inc"
+        };
         // Its capitals are 1456 units tall, of the 2400 (hhea ascender 1900,
         // descender 500) that ImGui scales to the font size: another font
         // needs its own (OS/2 sCapHeight), or CentredTextTop is off by up to
@@ -696,6 +704,20 @@ namespace ui
         ImFontConfig config;
         config.FontDataOwnedByAtlas = false;
         io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFont), int(sizeof(kFont)), kFontSize, &config);
+        {
+            // Chinese glyphs fall back to Noto Sans SC (its CJK characters
+            // sit a little lower than Roboto's capitals: lift them to the
+            // same baseline). Roboto keeps Latin letters and digits.
+            // Merged on every release, not only the Chinese disc's: the UI
+            // is set up before the game files are located, so the region
+            // isn't known yet. The glyphs are baked on demand (ImGui 1.92),
+            // so other releases never pay for them.
+            ImFontConfig zh;
+            zh.FontDataOwnedByAtlas = false;
+            zh.MergeMode = true;
+            zh.GlyphOffset = ImVec2(0.0f, -0.5f);
+            io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontZhCn), int(sizeof(kFontZhCn)), kFontSize, &zh);
+        }
         ApplyStyle();
 
         if (!ImGui_ImplSDL3_InitForVulkan(window))

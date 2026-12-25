@@ -347,6 +347,51 @@ namespace game::language
     // once; game/language.cpp). "" for an id not in the table.
     std::string MenuNote(int32_t id);
 
+    // Note() in Simplified Chinese, for the settings menu of the Chinese
+    // (NTSC) release (zh-cn branch). The language names are the ones the
+    // settings menu shows (ui/l10n_zh_cn.cpp's).
+    inline const char* NameZh(const Language& l)
+    {
+        switch (l.id)
+        {
+        case 0: return "英语";
+        case 1: return "法语";
+        case 2: return "德语";
+        case 3: return "意大利语";
+        case 4: return "西班牙语";
+        case 5: return "荷兰语";
+        case 6: return "瑞典语";
+        case 7: return "丹麦语";
+        case 9: return "中文";
+        case 12: return "波兰语";
+        case 13: return "芬兰语";
+        default: return l.name;
+        }
+    }
+
+    inline std::string NoteZh(const Language& l, const Files& f)
+    {
+        auto zhName = [](const std::string& en) {
+            for (const Language& x : kLanguages)
+                if (en == x.name)
+                    return std::string(NameZh(x));
+            return en;
+        };
+        const std::string name = NameZh(l);
+        const std::string movies = MoviesIn(l, f), speech = SpeechIn(l, f);
+        if (f.text && movies == l.name && speech == l.name)
+            return "菜单、比赛文本、电影和语音均为" + name + "。";
+        std::string note = f.text ? "菜单和比赛文本为" + name + "。" : "已安装的文件没有" + name + "文本。";
+        if (!movies.empty() && movies == speech)
+            return note + "电影和语音为" + zhName(movies) + "。";
+        note += movies.empty() ? " 没有电影（已安装的文件没有该语言的电影）。" : " 电影为" + zhName(movies) + "。";
+        note += speech.empty() ? " 没有语音（已安装的文件没有该语言的语音）。" : " 语音为" + zhName(speech) + "。";
+        return note;
+    }
+
+    // NoteZh() for the language `id` (game/language.cpp).
+    std::string MenuNoteZh(int32_t id);
+
     // This run's language instead of the setting's (main.cpp: the first run
     // of a PAL install made by the installer, whose settings were loaded
     // before the disc was known). Before the game boots.
