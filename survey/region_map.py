@@ -147,6 +147,8 @@ class RegionMap:
 
     def code(self, addr, window=4):
         """(pal, how): `how` names the evidence. Raises ValueError."""
+        if addr in getattr(self, 'overrides', {}):
+            return self.overrides[addr], 'manual (verified against the image)'
         i = self.function_of(addr)
         if i is not None:
             u, p, ul, pl, st = self.funcs[i]
@@ -233,6 +235,8 @@ class RegionMap:
         return self._data
 
     def data(self, addr, size=4):
+        if addr in getattr(self, 'data_overrides', {}):
+            return self.data_overrides[addr], 'manual (verified against the image)'
         if addr >= BASE + len(self.usa.data) or addr < BASE:
             return addr, 'outside the image (heap or another window): the same'
         s = self.usa.section(addr)
@@ -246,7 +250,19 @@ class RegionMap:
         if name in ('.data', '.tls', '.XEXID', '.idata', '.XBLD'):
             ps = self.pal.named(name)
             if (ps[1], ps[2]) != (s[1], s[2]):
-                raise ValueError(f'{addr:#010x}: {name} moved')
+                # A region whose .data/.bss grew (extra language tables) keeps
+                # the same bytes at a piecewise-shifted address. Pick the delta
+                # of the nearest code reference that matches this data.
+                ub = self.usa.bytes(addr, size)
+                refs = self._data_refs()
+                keys = sorted(refs)
+                k = bisect.bisect_left(keys, addr)
+                for j in (k - 1, k):
+                    if 0 <= j < len(keys):
+                        d = refs[keys[j]]
+                        if self.pal.bytes(addr + d, size) == ub:
+                            return addr + d, f'{name} (moved, delta {d:+#x} near {keys[j]:#010x})'
+                raise ValueError(f'{addr:#010x}: {name} moved, no paired delta finds the same bytes')
             ub, pb = self.usa.bytes(addr, size), self.pal.bytes(addr, size)
             return addr, f'{name} (same layout)' + (', same bytes' if ub == pb else ', initial bytes differ')
         if name == '.rdata':
@@ -343,6 +359,8 @@ REGIONS = {
                      'PAL_ES_EXTRA_FUNCTIONS', PAL_ES_EXTRA_FUNCTIONS),
     'pal-de': Region('pal-de', 'PAL (German)', 'Europe/PAL, German', hook_addresses.PAL_DE_XEX_SHA256,
                      'PAL_DE_EXTRA_FUNCTIONS', PAL_DE_EXTRA_FUNCTIONS),
+    'zh-cn': Region('zh-cn', 'Chinese (NTSC/Asia)', 'Asia, Chinese', hook_addresses.ZH_CN_XEX_SHA256,
+                    'ZH_CN_EXTRA_FUNCTIONS', None),
 }
 
 
@@ -655,6 +673,14 @@ def main():
     if len(args) != 4 or args[0] not in ('toml', 'table', 'check'):
         sys.exit(__doc__)
     rm = RegionMap(*args[1:4])
+    # One switch label inside the changed function 0x822806E8 (the Chinese
+    # build's version is 0x82280770): verified by reading the translated jump
+    # table at 0x822807C4.
+    if region == 'zh-cn':
+        rm.overrides = {0x822808E8: 0x82280974}
+        # MainMenu's screen vtable slot keeps its address, but its contents
+        # changed (0x82235198 -> 0x822351A0 in the Chinese build).
+        rm.data_overrides = {0x82079AAC: 0x82079AAC}
     ok = True
     if args[0] in ('toml', 'check'):
         ok &= write_toml(rm, args[0] == 'check', REGIONS[region])
